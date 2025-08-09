@@ -1,0 +1,22 @@
+{
+  "name": "dokploy-lab",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "bun@latest",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently --names \"server,client\" --prefix-colors \"bgBlue.bold,bgGreen.bold\" \"bun dev:server\" \"bun dev:client\"",
+    "dev:server": "bun --filter @apps/server dev",
+    "dev:client": "bun --filter @apps/client dev",
+    "build": "bun --filter @apps/server build && bun --filter @apps/client build",
+    "test": "echo 'Tests will be added in later tasks'",
+    "lint": "echo 'Lint will be configured in later tasks'",
+    "format": "echo 'Format will be configured in later tasks'"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}

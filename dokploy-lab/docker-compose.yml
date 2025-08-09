@@ -1,0 +1,144 @@
+version: "3.9"
+
+services:
+  dokploy:
+    image: dokploy/dokploy:latest
+    environment:
+      DATABASE_URL: "postgres://dokploy:amukds4wi9001583845717ad2@dokploy-postgres:5432/dokploy"
+      REDIS_URL: "redis://dokploy-redis:6379"
+      DEBUG: "*"
+    ports:
+      - "8000:3000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - dokploy_data:/app/data
+    networks:
+      - dokploy_net
+    deploy:
+      restart_policy:
+        condition: on-failure
+      labels:
+        role: orchestrator
+
+  dokploy-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: dokploy
+      POSTGRES_PASSWORD: amukds4wi9001583845717ad2
+      POSTGRES_DB: dokploy
+    volumes:
+      - dokploy_postgres_data:/var/lib/postgresql/data
+    networks:
+      - dokploy_net
+    deploy:
+      restart_policy:
+        condition: on-failure
+      labels:
+        role: internal-db
+
+  dokploy-redis:
+    image: redis:7-alpine
+    networks:
+      - dokploy_net
+    volumes:
+      - dokploy_redis_data:/data
+    deploy:
+      restart_policy:
+        condition: on-failure
+      labels:
+        role: internal-cache
+
+  app-server:
+    image: fake-vps-agent:latest
+    hostname: app-server
+    networks:
+      - dokploy_net
+    ports:
+      - "2221:22"
+    volumes:
+      - app_server_docker:/var/lib/docker
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      restart_policy:
+        condition: on-failure
+      labels:
+        role: app
+
+  db-server:
+    image: fake-vps-agent:latest
+    hostname: db-server
+    networks:
+      - dokploy_net
+    ports:
+      - "2222:22"
+    volumes:
+      - db_server_docker:/var/lib/docker
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      restart_policy:
+        condition: on-failure
+      labels:
+        role: database
+
+  storage-server:
+    image: fake-vps-agent:latest
+    hostname: storage-server
+    networks:
+      - dokploy_net
+    ports:
+      - "2223:22"
+    volumes:
+      - storage_server_docker:/var/lib/docker
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      restart_policy:
+        condition: on-failure
+      labels:
+        role: storage
+
+  monitor-server:
+    image: fake-vps-agent:latest
+    hostname: monitor-server
+    networks:
+      - dokploy_net
+    ports:
+      - "2224:22"
+    volumes:
+      - monitor_server_docker:/var/lib/docker
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      restart_policy:
+        condition: on-failure
+      labels:
+        role: monitoring
+
+  log-server:
+    image: fake-vps-agent:latest
+    hostname: log-server
+    networks:
+      - dokploy_net
+    ports:
+      - "2225:22"
+    volumes:
+      - log_server_docker:/var/lib/docker
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      restart_policy:
+        condition: on-failure
+      labels:
+        role: logging
+
+networks:
+  dokploy_net:
+    driver: overlay
+    attachable: true
+
+volumes:
+  dokploy_data:
+  dokploy_postgres_data:
+  dokploy_redis_data:
+  app_server_docker:
+  db_server_docker:
+  storage_server_docker:
+  monitor_server_docker:
+  log_server_docker:

@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Bun lockfile
+bun.lockb
+
+# Build outputs
+dist/
+.turbo/
+.cache/
+
+# Env files
+.env
+.env.*
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/
+
+# Vite / Framework caches
+.vite/
+
+# Coverage
+coverage/
+
