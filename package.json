@@ -2,7 +2,7 @@
   "name": "dokploy-lab",
   "private": true,
   "version": "0.1.0",
-  "packageManager": "bun@latest",
+  "packageManager": "bun@1.2.19",
   "workspaces": [
     "apps/*",
     "packages/*"
