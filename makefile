@@ -39,13 +39,9 @@ stop:
 logs:
 	$(DOCKER_COMPOSE) logs -f
 
-backend:
-	@echo "🐙 Attaching to backend container..."
-	docker exec -it dev-backend sh
-
-frontend:
-	@echo "🐙 Attaching to frontend container..."
-	docker exec -it dev-frontend sh
+app:
+	@echo "🐙 Attaching to app container..."
+	docker exec -it dev-app sh
 
 db:
 	@echo "🐙 Attaching to Postgres container..."

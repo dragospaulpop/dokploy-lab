@@ -40,11 +40,11 @@ services:
       timeout: 5s
       retries: 5
 
-  backend:
+  app:
     image: oven/bun:latest
-    container_name: dev-backend
+    container_name: dev-app
     working_dir: /app
-    command: bash -lc "bun install --frozen-lockfile && bun --filter @apps/server run dev"
+    command: bash -lc "bun install && bunx concurrently --names \"server,client\" --prefix-colors \"bgBlue.bold,bgGreen.bold\" \"bun dev:server:docker\" \"bun dev:client\""
     environment:
       DATABASE_URL: postgres://user:password@db:5432/db
       BETTER_AUTH_SECRET: SEQVMNamBTDHFLolLHX5AqzP4wAyLj1X
@@ -52,42 +52,23 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: minio
       MINIO_SECRET_KEY: minio123
+      VITE_API_URL: http://localhost:3000
     ports:
       - "3000:3000"
+      - "5173:5173"
     volumes:
-      - ./apps/server:/app/apps/server
-      - ./packages:/app/packages
-      - ./package.json:/app/package.json:ro
-      - ./bun.lock:/app/bun.lock:ro
-      - node_modules:/app/node_modules # shared deps
-      - /app/apps/server/node_modules # ignore host subdir (anonymous volume)
-      - /app/apps/server/dist # ignore host build output (anonymous volume)
+      - ./:/app
+      - node_modules:/app/node_modules
+      - /app/apps/server/node_modules
+      - /app/apps/server/dist
+      - /app/apps/client/node_modules
+      - /app/apps/client/dist
+      - /dokploy-lab
     depends_on:
       db:
         condition: service_healthy
       minio:
         condition: service_healthy
-    networks:
-      - dev_net
-
-  frontend:
-    image: oven/bun:latest
-    container_name: dev-frontend
-    working_dir: /app/apps/client
-    # wait for backend to populate deps, then start
-    command: bash -lc "until [ -x /app/node_modules/.bin/vite ]; do sleep 0.5; done; bun run dev"
-    environment:
-      VITE_API_URL: http://backend:3000
-    ports:
-      - "5173:5173" # ensure your client dev script uses 5173 or adjust this
-    volumes:
-      - ./apps/client:/app/apps/client
-      - ./packages:/app/packages
-      - node_modules:/app/node_modules # shared deps
-      - /app/apps/client/node_modules # ignore host subdir (anonymous volume)
-      - /app/apps/client/dist # ignore host build output (anonymous volume)
-    depends_on:
-      - backend
     networks:
       - dev_net
 
