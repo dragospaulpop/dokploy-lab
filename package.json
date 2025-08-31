@@ -8,9 +8,13 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently --names \"server,client\" --prefix-colors \"bgBlue.bold,bgGreen.bold\" \"bun dev:server\" \"bun dev:client\"",
+    "dev": "concurrently -k --names \"server,client,studio\" --prefix-colors \"bgBlue.bold,bgGreen.bold,bgYellow.bold\" \"cd apps/server && bun run dev\" \"cd apps/client && bun run dev\" \"cd apps/server && bun run db:studio\"",
     "dev:server": "bun --filter @apps/server dev",
     "dev:server:docker": "bun --filter @apps/server dev:docker",
+    "db:studio": "bun --filter @apps/server db:studio",
+    "db:push": "bun --filter @apps/server db:push",
+    "db:generate": "bun --filter @apps/server db:generate",
+    "db:migrate": "bun --filter @apps/server db:migrate",
     "dev:client": "bun --filter @apps/client dev",
     "build": "bun --filter @apps/server build && bun --filter @apps/client build",
     "test": "echo 'Tests will be added in later tasks'",

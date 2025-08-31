@@ -55,6 +55,47 @@ async function waitForHealthy(
   }
 }
 
+async function runBashAndStreamOutput(
+  command: string,
+  log: (msg: string) => void = console.log,
+) {
+  const proc = Bun.spawn({
+    cmd: ["bash", "-lc", command],
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const decoder = new TextDecoder();
+
+  async function streamToLog(stream: ReadableStream | null) {
+    if (!stream) return;
+    const reader = stream.getReader();
+    let buffer = "";
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          buffer += decoder.decode(value);
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || "";
+          for (const ln of lines) {
+            if (ln.length > 0) log(ln);
+          }
+        }
+      }
+      if (buffer.length > 0) log(buffer);
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  await Promise.all([streamToLog(proc.stdout), streamToLog(proc.stderr)]);
+  const exitCode = await proc.exited;
+  if (exitCode !== 0) {
+    throw new Error(`Command failed: ${command} (exit ${exitCode})`);
+  }
+}
+
 function makeDokployLines() {
   const lines = [
     "",
@@ -148,10 +189,13 @@ function getPlan(cmd?: string, flags: string[] = []) {
         steps: [
           {
             label: "run dokploy-lab/start.sh",
-            run: async () => {
+            run: async (log: (m: string) => void) => {
               const clean = flags.includes("--clean") || flags.includes("-c");
               const arg = clean ? " --clean" : "";
-              await $`bash -lc "cd ./dokploy-lab && ./start.sh${arg}"`;
+              await runBashAndStreamOutput(
+                `cd ./dokploy-lab && ./start.sh${arg}`,
+                log,
+              );
             },
           },
           {
@@ -169,11 +213,14 @@ function getPlan(cmd?: string, flags: string[] = []) {
         steps: [
           {
             label: "run dokploy-lab/stop.sh",
-            run: async () => {
+            run: async (log: (m: string) => void) => {
               const destroy =
                 flags.includes("--destroy") || flags.includes("-d");
               const arg = destroy ? " --destroy" : "";
-              await $`bash -lc "cd ./dokploy-lab && ./stop.sh${arg}"`;
+              await runBashAndStreamOutput(
+                `cd ./dokploy-lab && ./stop.sh${arg}`,
+                log,
+              );
             },
           },
         ],
@@ -295,7 +342,12 @@ function CLI({ cmd, flags }: { cmd?: string; flags?: string[] }) {
     let cancelled = false;
     const log = (msg: string) => {
       if (cancelled) return;
-      setLines((l) => [...l, String(msg)]);
+      const next = String(msg);
+      setLines((l) => {
+        const merged = [...l, next];
+        if (merged.length > 400) return merged.slice(-400);
+        return merged;
+      });
     };
     async function run() {
       for (let i = 0; i < plan!.steps.length; i++) {
@@ -380,7 +432,11 @@ function CLI({ cmd, flags }: { cmd?: string; flags?: string[] }) {
         <Box marginTop={1} flexDirection="column">
           <Text dimColor>Logs:</Text>
           <Static items={lines.slice(-10)}>
-            {(item: string) => <Text dimColor>{item}</Text>}
+            {(item: string, idx: number) => (
+              <Text dimColor key={idx}>
+                {item}
+              </Text>
+            )}
           </Static>
         </Box>
       )}

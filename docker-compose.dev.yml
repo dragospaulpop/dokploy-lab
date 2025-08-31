@@ -44,10 +44,10 @@ services:
     working_dir: /app
     command: bash -lc "bun install && bunx concurrently --names \"server,client\" --prefix-colors \"bgBlue.bold,bgGreen.bold\" \"bun dev:server:docker\" \"bun dev:client\""
     environment:
-      DATABASE_URL: postgres://user:password@db:5432/db
+      DATABASE_URL: postgres://user:password@dev-postgres:5432/db
       BETTER_AUTH_SECRET: SEQVMNamBTDHFLolLHX5AqzP4wAyLj1X
       BETTER_AUTH_URL: http://localhost:3000
-      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ENDPOINT: http://dev-minio:9000
       MINIO_ACCESS_KEY: minio
       MINIO_SECRET_KEY: minio123
       VITE_API_URL: http://localhost:3000
