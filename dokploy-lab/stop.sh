@@ -2,7 +2,7 @@
 
 # Usage:
 #   ./stop.sh                # stop the stack only
-#   ./stop.sh -d             # stop + destroy (networks, volumes, images, keys)
+#   ./stop.sh -d             # stop + destroy (networks, volumes, images, keys, build cache)
 #   ./stop.sh --destroy
 #   ./stop.sh --nuke
 #   ./stop.sh --wipe
@@ -14,7 +14,7 @@ NETWORK_BASE="dokploy_net"
 NETWORK_NAME="${STACK_NAME}_${NETWORK_BASE}"
 DESTROY="false"
 
-# Volumes created by the stack
+# Volumes declared in compose (will also exist as ${STACK_NAME}_<name> under swarm)
 VOLUMES=(
     "dokploy_data"
     "dokploy_postgres_data"
@@ -60,6 +60,17 @@ for i in {1..30}; do
     sleep 2
 done
 
+# Best-effort: remove any leftover containers with this stack name
+echo "Ensuring no leftover containers..."
+for i in {1..15}; do
+    LEFTOVER=$(docker ps -a --filter "name=^${STACK_NAME}_" -q)
+    if [ -z "$LEFTOVER" ]; then
+        break
+    fi
+    docker rm -f $LEFTOVER >/dev/null 2>&1 || true
+    sleep 2
+done
+
 # Try to remove overlay networks with this stack prefix
 echo "Cleaning up networks with prefix ${STACK_NAME}_..."
 docker network ls --format '{{.Name}}' | grep "^${STACK_NAME}_" | xargs -r docker network rm >/dev/null 2>&1 || true
@@ -71,12 +82,14 @@ docker network rm "$NETWORK_BASE" >/dev/null 2>&1 || true
 if [ "$DESTROY" = "true" ]; then
     echo "Destroy flag detected: removing volumes, images, and keys..."
 
-    # Remove named volumes
+    # Remove volumes (both plain and stack-prefixed names)
     for vol in "${VOLUMES[@]}"; do
-        if docker volume ls --format '{{.Name}}' | grep -qx "$vol"; then
-            echo "Removing volume: $vol"
-            docker volume rm -f "$vol" >/dev/null 2>&1 || true
-        fi
+        for candidate in "$vol" "${STACK_NAME}_$vol"; do
+            if docker volume inspect "$candidate" >/dev/null 2>&1; then
+                echo "Removing volume: $candidate"
+                docker volume rm -f "$candidate" >/dev/null 2>&1 || true
+            fi
+        done
     done
 
     # Remove images
@@ -90,11 +103,20 @@ if [ "$DESTROY" = "true" ]; then
     # Remove any dangling networks left with stack prefix (retry)
     docker network ls --format '{{.Name}}' | grep "^${STACK_NAME}_" | xargs -r docker network rm >/dev/null 2>&1 || true
 
+    # Remove swarm configs/secrets created by this stack (none in compose, but safe to try)
+    docker secret ls --format '{{.Name}}' | grep "^${STACK_NAME}_" | xargs -r docker secret rm >/dev/null 2>&1 || true
+    docker config ls --format '{{.Name}}' | grep "^${STACK_NAME}_" | xargs -r docker config rm >/dev/null 2>&1 || true
+
     # Remove generated SSH keys
     if [ -f "dokploy_key" ] || [ -f "dokploy_key.pub" ]; then
         echo "Removing generated SSH keys..."
         rm -f "dokploy_key" "dokploy_key.pub" || true
     fi
+
+    # Aggressively prune dangling resources and build cache to leave no trace
+    echo "Pruning unused images and build cache..."
+    docker image prune -af >/dev/null 2>&1 || true
+    docker builder prune -af >/dev/null 2>&1 || true
 
     echo "Destruction complete."
 else

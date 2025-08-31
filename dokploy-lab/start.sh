@@ -82,7 +82,7 @@ done
 # 6) Final instructions
 echo
 echo "=== Stack is up! ==="
-echo "1. Go to Dokploy UI → SSH Keys → Add SSH Key"
+echo "1. Go to Dokploy UI (http://localhost:8000) → SSH Keys → Add SSH Key"
 echo "2. Paste the PRIVATE key from $KEY_FILE"
 echo "3. Add your servers in Remote Servers using the table below:"
 echo
