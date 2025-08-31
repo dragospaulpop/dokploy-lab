@@ -10,6 +10,12 @@ const DEV_COMPOSE = [
   "-f",
   "docker-compose.dev.yml",
 ] as const;
+const DEV_LOCAL_COMPOSE = [
+  "docker",
+  "compose",
+  "-f",
+  "docker-compose.local.yml",
+] as const;
 const LAB_COMPOSE = [
   "docker",
   "stack",
@@ -18,7 +24,7 @@ const LAB_COMPOSE = [
   "docker-compose.lab.yml",
   "dokploy-lab",
 ] as const;
-const LAB_REMOVE = ["docker", "stack", "rm", "dokploy-lab"] as const;
+// const LAB_REMOVE = ["docker", "stack", "rm", "dokploy-lab"] as const;
 const FRONTEND_URL = "http://localhost:5173";
 const LAB_UI_URL = "http://localhost:8000";
 
@@ -49,44 +55,6 @@ async function waitForHealthy(
   }
 }
 
-async function waitForService(
-  serviceName: string,
-  log: (msg: string) => void = console.log,
-) {
-  log(`🔍 Waiting for service ${serviceName} to be running...`);
-  while (true) {
-    try {
-      const state =
-        await $`docker service ps ${serviceName} --no-trunc --format '{{.CurrentState}}'`.text();
-      if (state.includes("Running")) {
-        log(`✅ Service ${serviceName} is running!`);
-        break;
-      }
-    } catch {}
-    log(`Service ${serviceName} not ready yet...`);
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-}
-
-async function waitForSSH(
-  containerName: string,
-  log: (msg: string) => void = console.log,
-) {
-  log(`🔍 Waiting for SSH on ${containerName}...`);
-  while (true) {
-    try {
-      const result =
-        await $`docker exec ${containerName} sh -c "nc -z localhost 22"`.nothrow();
-      if (result.exitCode === 0) {
-        log(`✅ SSH is up on ${containerName}`);
-        break;
-      }
-    } catch {}
-    log(`SSH not ready on ${containerName}, retrying...`);
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-}
-
 function makeDokployLines() {
   const lines = [
     "",
@@ -106,7 +74,7 @@ function makeDokployLines() {
   return lines;
 }
 
-function getPlan(cmd?: string) {
+function getPlan(cmd?: string, flags: string[] = []) {
   switch (cmd) {
     case "dev-up":
       return {
@@ -176,56 +144,16 @@ function getPlan(cmd?: string) {
       } as const;
     case "lab-up":
       return {
-        title: "Deploy LAB stack",
+        title: "Deploy LAB stack (start.sh)",
         steps: [
           {
-            label: "docker stack deploy (lab)",
+            label: "run dokploy-lab/start.sh",
             run: async () => {
-              await $`${LAB_COMPOSE}`;
+              const clean = flags.includes("--clean") || flags.includes("-c");
+              const arg = clean ? " --clean" : "";
+              await $`bash -lc "cd ./dokploy-lab && ./start.sh${arg}"`;
             },
           },
-          {
-            label: "wait dokploy service running",
-            run: async (log: (m: string) => void) => {
-              await waitForService("dokploy-lab_dokploy", log);
-            },
-          },
-          {
-            label: "check dokploy container health",
-            run: async (log: (m: string) => void) => {
-              try {
-                const dokployContainer = (
-                  await $`docker ps --filter "name=dokploy-lab_dokploy" --format "{{.ID}}"`.text()
-                ).trim();
-                if (dokployContainer) {
-                  await waitForHealthy(dokployContainer, log);
-                } else {
-                  log("⚠️ Dokploy container not found, continuing...");
-                }
-              } catch {
-                log(
-                  "⚠️ Could not check Dokploy container health — continuing...",
-                );
-              }
-            },
-          },
-          ...FAKE_VPS_SERVERS.map((server) => ({
-            label: `wait SSH on ${server.name}`,
-            run: async (log: (m: string) => void) => {
-              try {
-                const containerId = (
-                  await $`docker ps --filter "name=dokploy-lab_${server.name}" --format "{{.ID}}"`.text()
-                ).trim();
-                if (containerId) {
-                  await waitForSSH(containerId, log);
-                } else {
-                  log(`⚠️ Could not find container for ${server.name}`);
-                }
-              } catch {
-                log(`⚠️ Error checking SSH for ${server.name}`);
-              }
-            },
-          })),
           {
             label: `open Dokploy UI ${LAB_UI_URL}`,
             run: async () => {
@@ -237,12 +165,45 @@ function getPlan(cmd?: string) {
       } as const;
     case "lab-down":
       return {
-        title: "Remove LAB stack",
+        title: "Remove LAB stack (stop.sh)",
         steps: [
           {
-            label: "docker stack rm dokploy-lab",
+            label: "run dokploy-lab/stop.sh",
             run: async () => {
-              await $`${LAB_REMOVE}`;
+              const destroy =
+                flags.includes("--destroy") || flags.includes("-d");
+              const arg = destroy ? " --destroy" : "";
+              await $`bash -lc "cd ./dokploy-lab && ./stop.sh${arg}"`;
+            },
+          },
+        ],
+      } as const;
+    case "dev-local":
+      return {
+        title: "Start local DB + MinIO",
+        steps: [
+          {
+            label: "docker compose up (local)",
+            run: async () => {
+              await $`${DEV_LOCAL_COMPOSE} up -d`;
+            },
+          },
+          {
+            label: "docker compose ps (local)",
+            run: async () => {
+              await $`${DEV_LOCAL_COMPOSE} ps`;
+            },
+          },
+          {
+            label: "wait dev-postgres healthy",
+            run: async (log: (m: string) => void) => {
+              await waitForHealthy("dev-postgres", log);
+            },
+          },
+          {
+            label: "wait dev-minio healthy",
+            run: async (log: (m: string) => void) => {
+              await waitForHealthy("dev-minio", log);
             },
           },
         ],
@@ -322,8 +283,8 @@ function StatusIcon({
   return <Text dimColor>•</Text>;
 }
 
-function CLI({ cmd }: { cmd?: string }) {
-  const plan = useMemo(() => getPlan(cmd), [cmd]);
+function CLI({ cmd, flags }: { cmd?: string; flags?: string[] }) {
+  const plan = useMemo(() => getPlan(cmd, flags), [cmd, flags]);
   const [current, setCurrent] = useState(0);
   const [failedAt, setFailedAt] = useState<number | null>(null);
   const [done, setDone] = useState(false);
@@ -364,7 +325,8 @@ function CLI({ cmd }: { cmd?: string }) {
         <Text>Commands:</Text>
         <Text>
           {" "}
-          dev-up, dev-down, dev-logs, dev-test, lab-up, lab-down, lab-logs, nuke
+          dev-up, dev-down, dev-logs, dev-test, dev-local, lab-up [--clean|-c],
+          lab-down [--destroy|-d], lab-logs, nuke
         </Text>
       </Box>
     );
@@ -436,7 +398,9 @@ function CLI({ cmd }: { cmd?: string }) {
   );
 }
 
-const cmd = process.argv[2];
+const args = process.argv.slice(2);
+const cmd = args[0];
+const flags = args.slice(1);
 
 // Streaming log modes: keep original behavior
 if (cmd === "dev-logs") {
@@ -448,4 +412,4 @@ if (cmd === "lab-logs") {
   process.exit(0);
 }
 
-render(<CLI cmd={cmd} />);
+render(<CLI cmd={cmd} flags={flags} />);

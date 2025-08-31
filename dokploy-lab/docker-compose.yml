@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   dokploy:
     image: dokploy/dokploy:latest

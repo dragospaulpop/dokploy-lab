@@ -22,7 +22,7 @@ function usage {
 for arg in "$@"; do
     case "$arg" in
         -h|--help) usage ;;
-        --clean) CLEAN="true" ;;
+        -c|--clean) CLEAN="true" ;;
         *) echo "Unknown argument: $arg"; usage ;;
     esac
 done
